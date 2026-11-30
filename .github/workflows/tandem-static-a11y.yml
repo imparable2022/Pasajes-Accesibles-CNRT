@@ -69,23 +69,64 @@ jobs:
               echo "Tambien fallo apkeep. No se audito Tandem." >> "$GITHUB_STEP_SUMMARY"
               exit 1
             fi
-            CANDIDATE="$(find "$RUNNER_TEMP/tandem" -maxdepth 1 -type f -iname '*.apk' -print -quit)"
-            if [[ -n "$CANDIDATE" ]]; then
-              cp "$CANDIDATE" "$RUNNER_TEMP/tandem/tandem.apk"
-            else
-              BUNDLE="$(find "$RUNNER_TEMP/tandem" -maxdepth 1 -type f \( -iname '*.xapk' -o -iname '*.apkm' \) -print -quit)"
-              if [[ -z "$BUNDLE" ]]; then
-                echo "apkeep no devolvio un APK individual ni un bundle compatible." >> "$GITHUB_STEP_SUMMARY"
-                exit 1
-              fi
-              BASE="$(unzip -Z1 "$BUNDLE" | grep -E '(^|/)base\.apk$' | head -n 1 || true)"
-              if [[ -z "$BASE" ]]; then
-                echo "Bundle sin base.apk; se requiere soporte para splits." >> "$GITHUB_STEP_SUMMARY"
-                exit 1
-              fi
-              unzip -p "$BUNDLE" "$BASE" > "$RUNNER_TEMP/tandem/tandem.apk"
-              echo "Se examina solamente base.apk; las configuraciones split quedan fuera." >> "$GITHUB_STEP_SUMMARY"
-            fi
+            python3 - "$RUNNER_TEMP/tandem" <<'PY'
+          import shutil
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          out = root / "tandem.apk"
+          paths = [p for p in root.iterdir() if p.is_file()]
+          print("Downloaded file metadata (no APK content):",
+                [(p.suffix.lower(), p.stat().st_size) for p in paths], flush=True)
+
+          def is_base_apk(path):
+              try:
+                  with zipfile.ZipFile(path) as z:
+                      names = set(z.namelist())
+                      return "AndroidManifest.xml" in names and any(
+                          n == "classes.dex" or n.startswith("classes") and n.endswith(".dex")
+                          for n in names)
+              except (OSError, zipfile.BadZipFile):
+                  return False
+
+          def extract_from_bundle(bundle):
+              with zipfile.ZipFile(bundle) as z:
+                  options = sorted(
+                      (i for i in z.infolist()
+                       if not i.is_dir() and i.filename.lower().endswith(".apk")),
+                      key=lambda i: (
+                          0 if i.filename.lower().endswith("/base.apk") or i.filename.lower() == "base.apk" else
+                          1 if i.filename.lower().endswith("/net.tandem.apk") or i.filename.lower() == "net.tandem.apk" else 2,
+                          -i.file_size))
+                  print("APK entries in bundle:", len(options), flush=True)
+                  for entry in options:
+                      if entry.file_size > 315000000:
+                          continue
+                      with z.open(entry) as source, out.open("wb") as target:
+                          shutil.copyfileobj(source, target)
+                      if is_base_apk(out):
+                          print("Selected valid base APK from bundle.", flush=True)
+                          return True
+                  return False
+
+          found = False
+          for p in paths:
+              if p.suffix.lower() == ".apk" and is_base_apk(p):
+                  if p != out:
+                      shutil.copyfile(p, out)
+                  found = True
+                  print("Found standalone Android APK.", flush=True)
+                  break
+          if not found:
+              for p in paths:
+                  if zipfile.is_zipfile(p) and extract_from_bundle(p):
+                      found = True
+                      break
+          if not found:
+              raise SystemExit("The downloaded file is neither a valid APK nor a bundle containing a usable base APK.")
+          PY
           fi
           if ! unzip -tq "$RUNNER_TEMP/tandem/tandem.apk" >/dev/null 2>&1; then
             echo "La descarga no es un archivo APK ZIP valido." >> "$GITHUB_STEP_SUMMARY"
