@@ -1,0 +1,130 @@
+name: Tandem Android - auditoria estatica de accesibilidad
+
+on:
+  push:
+    branches:
+      - audit/tandem-accessibility
+    paths:
+      - .github/workflows/tandem-static-a11y.yml
+      - tools/tandem_a11y_audit.py
+      - docs/tandem-static-a11y.md
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "URL HTTPS directa y autorizada de una APK de Tandem (opcional)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tandem-static-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Descompilar APK y generar informe de accesibilidad
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      APK_URL: ${{ inputs.apk_url || vars.TANDEM_APK_URL || 'https://d.apkpure.com/b/APK/net.tandem?version=latest' }}
+    steps:
+      - name: Obtener codigo de la rama
+        uses: actions/checkout@v4
+
+      - name: Preparar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Validar script Python
+        shell: bash
+        run: python3 -m py_compile tools/tandem_a11y_audit.py
+
+      - name: Instalar Apktool y AAPT
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apktool aapt unzip
+
+      - name: Descargar APK sin guardarla en el repositorio
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tandem"
+          if [[ "$APK_URL" != https://* ]]; then
+            echo "Se requiere URL HTTPS." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if ! curl --fail --location --silent --show-error --retry 2 \
+            --connect-timeout 20 --max-time 300 --max-filesize 315000000 \
+            "$APK_URL" --output "$RUNNER_TEMP/tandem/tandem.apk"; then
+            echo "No se pudo descargar una APK desde la fuente configurada; no se ha auditado Tandem." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if ! unzip -tq "$RUNNER_TEMP/tandem/tandem.apk" >/dev/null 2>&1; then
+            echo "La descarga no es un archivo APK ZIP valido." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          printf 'Archivo SHA-256: ' >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$RUNNER_TEMP/tandem/tandem.apk" | cut -d' ' -f1 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verificar paquete Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! aapt dump badging "$RUNNER_TEMP/tandem/tandem.apk" > "$RUNNER_TEMP/tandem/badging.txt"; then
+            echo "AAPT no reconoce un APK Android individual; podria ser APKS/XAPK." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          PACKAGE="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/tandem/badging.txt" | head -n 1)"
+          if [[ "$PACKAGE" != "net.tandem" ]]; then
+            echo "Paquete inesperado: $PACKAGE; se esperaba net.tandem. No se analizo." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Paquete detectado: net.tandem (la autenticidad de la firma NO esta verificada)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Obtener JADX
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 2 \
+            'https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip' \
+            --output "$RUNNER_TEMP/jadx.zip"
+          unzip -q "$RUNNER_TEMP/jadx.zip" -d "$RUNNER_TEMP/jadx-tool"
+          chmod +x "$RUNNER_TEMP/jadx-tool/bin/jadx"
+
+      - name: Descompilar recursos con Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 300 apktool d --no-src -f \
+            "$RUNNER_TEMP/tandem/tandem.apk" -o "$RUNNER_TEMP/tandem/decoded"
+
+      - name: Descompilar DEX con JADX
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 600 "$RUNNER_TEMP/jadx-tool/bin/jadx" --no-res --threads-count 2 \
+            -d "$RUNNER_TEMP/tandem/jadx-out" "$RUNNER_TEMP/tandem/tandem.apk"
+
+      - name: Generar reporte preliminar
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/tandem_a11y_audit.py \
+            --apk "$RUNNER_TEMP/tandem/tandem.apk" \
+            --decoded "$RUNNER_TEMP/tandem/decoded" \
+            --jadx "$RUNNER_TEMP/tandem/jadx-out" \
+            --output "$RUNNER_TEMP/tandem/report"
+          cat "$RUNNER_TEMP/tandem/report/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar solamente informe, no APK ni fuentes descompiladas
+        uses: actions/upload-artifact@v4
+        with:
+          name: tandem-static-accessibility-report
+          path: ${{ runner.temp }}/tandem/report/
+          if-no-files-found: error
+          retention-days: 7
