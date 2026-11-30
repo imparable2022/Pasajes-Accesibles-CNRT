@@ -144,6 +144,7 @@ jobs:
             exit 1
           fi
           PACKAGE="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/tandem/badging.txt" | head -n 1)"
+          echo "Package identifier detected: $PACKAGE"
           if [[ "$PACKAGE" != "net.tandem" ]]; then
             echo "Paquete inesperado: $PACKAGE; se esperaba net.tandem. No se analizo." >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -153,9 +154,12 @@ jobs:
             echo "No se encontro apksigner para validar la firma." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+          echo "Apksigner used: $APKSIGNER"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/tandem/tandem.apk" > "$RUNNER_TEMP/tandem/signature.txt"
           ACTUAL="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/tandem/signature.txt" | tr '[:upper:]' '[:lower:]' | head -n1)"
           EXPECTED='ad85fbf1ac42f2f5f1d31a56c048371e60281747e433297dacec047241e753bf'
+          echo "Signer SHA-256 detected: $ACTUAL"
+          echo "Signer SHA-256 expected: $EXPECTED"
           if [[ "$ACTUAL" != "$EXPECTED" ]]; then
             echo "La huella del certificado NO coincide con la firma publicada de Tandem; se detiene el analisis." >> "$GITHUB_STEP_SUMMARY"
             exit 1
