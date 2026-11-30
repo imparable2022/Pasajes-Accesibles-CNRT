@@ -58,11 +58,34 @@ jobs:
             echo "Se requiere URL HTTPS." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          if ! curl --fail --location --silent --show-error --retry 2 \
+          if ! curl --fail --location --silent --show-error --retry 1 \
             --connect-timeout 20 --max-time 300 --max-filesize 315000000 \
             "$APK_URL" --output "$RUNNER_TEMP/tandem/tandem.apk"; then
-            echo "No se pudo descargar una APK desde la fuente configurada; no se ha auditado Tandem." >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            echo "La URL directa fallo. Intentando descarga de investigacion con apkeep (EFF)." >> "$GITHUB_STEP_SUMMARY"
+            rm -f "$RUNNER_TEMP/tandem/tandem.apk"
+            if ! docker run --rm -v "$RUNNER_TEMP/tandem:/output" \
+              ghcr.io/efforg/apkeep:stable -a net.tandem -d apk-pure \
+              -o 'acknowledge_dangers=true' /output; then
+              echo "Tambien fallo apkeep. No se audito Tandem." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            CANDIDATE="$(find "$RUNNER_TEMP/tandem" -maxdepth 1 -type f -iname '*.apk' -print -quit)"
+            if [[ -n "$CANDIDATE" ]]; then
+              cp "$CANDIDATE" "$RUNNER_TEMP/tandem/tandem.apk"
+            else
+              BUNDLE="$(find "$RUNNER_TEMP/tandem" -maxdepth 1 -type f \( -iname '*.xapk' -o -iname '*.apkm' \) -print -quit)"
+              if [[ -z "$BUNDLE" ]]; then
+                echo "apkeep no devolvio un APK individual ni un bundle compatible." >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+              BASE="$(unzip -Z1 "$BUNDLE" | grep -E '(^|/)base\.apk$' | head -n 1 || true)"
+              if [[ -z "$BASE" ]]; then
+                echo "Bundle sin base.apk; se requiere soporte para splits." >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+              unzip -p "$BUNDLE" "$BASE" > "$RUNNER_TEMP/tandem/tandem.apk"
+              echo "Se examina solamente base.apk; las configuraciones split quedan fuera." >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
           if ! unzip -tq "$RUNNER_TEMP/tandem/tandem.apk" >/dev/null 2>&1; then
             echo "La descarga no es un archivo APK ZIP valido." >> "$GITHUB_STEP_SUMMARY"
@@ -71,7 +94,7 @@ jobs:
           printf 'Archivo SHA-256: ' >> "$GITHUB_STEP_SUMMARY"
           sha256sum "$RUNNER_TEMP/tandem/tandem.apk" | cut -d' ' -f1 >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verificar paquete Android
+      - name: Validar identificador y firma de Tandem
         shell: bash
         run: |
           set -euo pipefail
@@ -84,7 +107,19 @@ jobs:
             echo "Paquete inesperado: $PACKAGE; se esperaba net.tandem. No se analizo." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          echo "Paquete detectado: net.tandem (la autenticidad de la firma NO esta verificada)." >> "$GITHUB_STEP_SUMMARY"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "No se encontro apksigner para validar la firma." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/tandem/tandem.apk" > "$RUNNER_TEMP/tandem/signature.txt"
+          ACTUAL="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/tandem/signature.txt" | tr '[:upper:]' '[:lower:]' | head -n1)"
+          EXPECTED='ad85fbf1ac42f2f5f1d31a56c048371e60281747e433297dacec047241e753bf'
+          if [[ "$ACTUAL" != "$EXPECTED" ]]; then
+            echo "La huella del certificado NO coincide con la firma publicada de Tandem; se detiene el analisis." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Paquete net.tandem y huella SHA-256 del certificado coinciden con la referencia publicada por APKMirror." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Obtener JADX
         shell: bash
