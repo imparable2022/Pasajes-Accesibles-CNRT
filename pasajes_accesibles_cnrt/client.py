@@ -37,7 +37,7 @@ class CnrtClient:
         self.minutes = 10
 
     def _ensure_session(self):
-        if not self.token:
+        if not self.token and not self.portal.signed_in:
             raise SessionExpiredError("Vuelva a iniciar sesión en CNRT.")
 
     def _api(self, method, path, data=None, login=False):
@@ -73,12 +73,13 @@ class CnrtClient:
         else:
             data["credencial"] = credential_number.strip()
         access = self._api("POST", "/api/acceso/beneficiario", data, login=True)
-        if not isinstance(access, dict) or not isinstance(access.get("token"), str) or not access["token"].strip():
+        token = access.get("token") if isinstance(access, dict) else None
+        if not self.portal.signed_in and not (isinstance(token, str) and token.strip()):
             raise LoginError("CNRT no devolvió una sesión válida.")
         limits = access.get("anticipacion") or {}
         self._last_constraints = SearchConstraints(int(limits.get("horas", 48)), int(limits.get("dias", 30)))
         self.minutes = int(access.get("solicitudMinutos") or 10)
-        self.token = access["token"]
+        self.token = token if isinstance(token, str) else ""
         return "Sesión iniciada correctamente."
 
     def logout(self):

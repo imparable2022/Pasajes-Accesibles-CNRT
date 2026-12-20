@@ -14,6 +14,7 @@ ACCESS = "/api/acceso/beneficiario"
 class Portal:
     def __init__(self):
         self.engine = self.browser = self.page = None
+        self.signed_in = False
 
     def open(self):
         self.engine = sync_playwright().start()
@@ -38,6 +39,7 @@ class Portal:
             route.abort()
 
     def close(self):
+        self.signed_in = False
         if self.browser:
             with suppress(Exception):
                 self.browser.close()
@@ -47,13 +49,19 @@ class Portal:
         self.engine = self.browser = self.page = None
 
     def login(self, data):
+        stage = "abrir el navegador"
+        self.signed_in = False
         try:
             self.open()
+            stage = "cargar el portal"
             page = self.page
             response = page.goto(HOME, wait_until="domcontentloaded")
             if not response or not response.ok or not page.url.startswith(ORIGIN + "/"):
                 raise LoginError("No se pudo abrir el portal de CNRT.")
-            form = page.locator("app-ingreso form")
+            stage = "localizar el formulario"
+            form = page.locator("form").filter(has=page.locator("input[name=documento]"))
+            form.wait_for(state="visible")
+            stage = "completar los datos"
             for name in ("tipo", "tipoDocumento", "sexo"):
                 if name in data:
                     form.locator(f"select[name={name}]").select_option(data[name])
@@ -62,25 +70,37 @@ class Portal:
                     form.locator(f"input[name={name}]").fill(data[name])
             if not form.evaluate("form => form.checkValidity()"):
                 raise LoginError("Revise los datos. Ingrese el documento sin espacios ni puntos.")
+            stage = "enviar el formulario"
             def is_login(response):
-                return response.url == ORIGIN + ACCESS and response.request.method == "POST"
+                req = response.request
+                return (response.url.startswith(ORIGIN + "/") and req.method == "POST"
+                        and req.resource_type in ("xhr", "fetch") and req.frame == page.main_frame)
+
             with page.expect_response(is_login) as result:
-                form.locator("button[type=submit]").click()
+                form.get_by_role("button", name="Ingresar", exact=True).click()
             reply = result.value
             if not reply.ok:
                 return reply.status, None
-            payload = reply.json()
-            page.locator("app-viajes").wait_for(state="attached")
-            return reply.status, payload
+            stage = "verificar el menú del beneficiario"
+            page.get_by_role("button", name="Solicitar pasaje", exact=True).wait_for()
+            if not page.url.startswith(ORIGIN + "/"):
+                raise LoginError("No se pudo verificar el sitio de CNRT.")
+            self.signed_in = True
+            try:
+                payload = reply.json()
+            except (ValueError, Error):
+                payload = {}
+            return reply.status, payload if isinstance(payload, dict) else {}
         except (Error, ValueError, OSError):
-            raise LoginError("No se pudo completar el ingreso desde el formulario oficial de CNRT.") from None
+            raise LoginError(f"No se pudo {stage} en CNRT.") from None
 
     def request(self, method, path, data, token):
         if not self.page or not self.page.url.startswith(ORIGIN + "/") or not path.startswith("/api/"):
             raise CnrtError("Vuelva a iniciar sesión en CNRT.")
         try:
             status, body = self.page.evaluate("""async ([method, path, data, token]) => {
-                const headers = {Accept: 'application/json', Authorization: 'Bearer ' + token};
+                const headers = {Accept: 'application/json'};
+                if (token) headers.Authorization = 'Bearer ' + token;
                 if (data !== null) headers['Content-Type'] = 'application/json';
                 const response = await fetch(path, {method, headers, redirect: 'error',
                     mode: 'same-origin', signal: AbortSignal.timeout(20000),

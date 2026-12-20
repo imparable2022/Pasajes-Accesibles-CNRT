@@ -3,24 +3,24 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from pasajes_accesibles_cnrt.browser import ACCESS, HOME, ORIGIN, Portal
+from pasajes_accesibles_cnrt.browser import HOME, ORIGIN, Portal
 from pasajes_accesibles_cnrt.client import CnrtClient
 from pasajes_accesibles_cnrt.errors import CnrtError
 
 FORM = """
-<app-ingreso><form>
+<section><form>
 <select name="tipo"><option value="CUD">CUD</option></select>
 <select name="tipoDocumento"><option value="DNI">DNI</option></select>
 <input name="documento" required><input name="credencial" required>
-<button type="submit">Ingresar</button></form></app-ingreso>
+<button>Ingresar</button></form></section>
 <script>
 document.querySelector('form').onsubmit = async event => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.target));
-    const response = await fetch('/api/acceso/beneficiario', {
+    const response = await fetch('/api/test-session', {
         method:'POST', body:JSON.stringify(data), headers:{'Content-Type':'application/json'}
     });
-    if (response.ok) document.body.innerHTML = '<app-viajes>Viajes</app-viajes>';
+    if (response.ok) document.body.innerHTML = '<button>Solicitar pasaje</button>';
 };
 </script>
 """
@@ -42,7 +42,7 @@ class BrowserSessionTests(unittest.TestCase):
             req = route.request
             if req.url == HOME:
                 route.fulfill(content_type="text/html", body=FORM)
-            elif req.url == ORIGIN + ACCESS:
+            elif req.url == ORIGIN + '/api/test-session':
                 sent.append(json.loads(req.post_data))
                 route.fulfill(json={"token": "demo"})
             elif req.url == ORIGIN + "/api/beneficiario/perfil" and req.headers.get("authorization") == "Bearer demo":
