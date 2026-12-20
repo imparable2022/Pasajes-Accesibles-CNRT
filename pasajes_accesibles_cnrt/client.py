@@ -1,42 +1,34 @@
 from __future__ import annotations
 
-import json
 import threading
 import time
 from dataclasses import replace
 from datetime import date, datetime, timedelta
-from http.client import HTTPException
 from typing import Callable, Optional
 from urllib.parse import quote
-from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.error import HTTPError
+from .browser import Portal, ACCESS
 
 from .errors import AvailabilityChangedError, CnrtError, LoginError, SessionExpiredError, StructureChangedError
 from .models import Companion, ConfirmationSummary, Locality, Profile, RequestRecord, ScanResult, SearchConstraints, Service
 from .parsers import parse_available_services
 from .portal import services as parse_rows, history, person
 
-BASE_URL = "https://reservapasajes.cnrt.gob.ar"
 API = "/api/beneficiario/"
 DOCS = {"1": "DNI", "2": "PASAPORTE", "3": "LC", "4": "LE", "5": "DNI_X"}
 PREF = {"0": None, "1": 1, "2": 0}
 LABEL = {"0": "Sin preferencia", "1": "Planta baja", "2": "Planta alta"}
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
 class CnrtClient:
     def __init__(self, headless=True, slow_mo=0):
-        self.http = build_opener(NoRedirect())
+        self.portal = Portal()
         self.close()
 
     def start(self):
         pass  # La primera conexión se realiza al ingresar.
 
     def close(self):
+        self.portal.close()
         self.token = ""
         self.pending = None
         self.directory = None
@@ -49,31 +41,30 @@ class CnrtClient:
             raise SessionExpiredError("Vuelva a iniciar sesión en CNRT.")
 
     def _api(self, method, path, data=None, login=False):
-        headers = {"Accept": "application/json", "Content-Type": "application/json"}
-        if not login:
+        if login:
+            if path != ACCESS or method != "POST":
+                raise LoginError("Dirección de ingreso no válida.")
+            status, payload = self.portal.login(data)
+        else:
             self._ensure_session()
-            headers["Authorization"] = "Bearer " + self.token
-        body = None if data is None else json.dumps(data).encode()
-        req = Request(BASE_URL + path, body, headers, method=method)
-        try:
-            with self.http.open(req, timeout=20) as response:
-                raw = response.read()
-        except HTTPError as exc:
-            exc.close()
-            if exc.code == 401 and not login:
-                self.close()
-                raise SessionExpiredError("La sesión venció. Vuelva a ingresar.") from exc
-            if login and exc.code in (400, 401, 403):
-                raise LoginError("CNRT rechazó el ingreso. Revise sus datos.") from exc
-            raise CnrtError(f"CNRT respondió con el error HTTP {exc.code}.") from exc
-        except (OSError, HTTPException) as exc:
-            raise CnrtError("No se pudo completar la comunicación con CNRT.") from exc
-        try:
-            return json.loads(raw) if raw.strip() else None
-        except ValueError as exc:
-            raise StructureChangedError("Respuesta inesperada de CNRT.") from exc
+            status, payload = self.portal.request(method, path, data, self.token)
+        if status == 401 and not login:
+            self.close()
+            raise SessionExpiredError("La sesión venció. Vuelva a ingresar.")
+        if login and status in (400, 401, 403):
+            raise LoginError("CNRT rechazó el ingreso. Revise sus datos.")
+        if status >= 400:
+            raise CnrtError(f"CNRT respondió con el error HTTP {status} desde el portal.")
+        return payload
 
-    def login(self, document_type, document_number, credential_type, credential_number="", sex="1"):
+    def login(self, *args, **kwargs):
+        try:
+            return self._login(*args, **kwargs)
+        except Exception:
+            self.close()
+            raise
+
+    def _login(self, document_type, document_number, credential_type, credential_number="", sex="1"):
         self.close()
         data = dict(tipoDocumento=DOCS.get(document_type, document_type),
                     documento=document_number.strip(), tipo=credential_type)

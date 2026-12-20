@@ -1,4 +1,3 @@
-import json
 import unittest
 from datetime import date
 from unittest.mock import Mock, patch
@@ -96,10 +95,7 @@ class PortalTests(unittest.TestCase):
         client = CnrtClient()
         client.token = "demo"
         profile = {"correo": "a@example.org", "telefono": "123"}
-        with patch.object(client.http, "open") as send:
-            send.return_value.__enter__.return_value.read.return_value = json.dumps(profile).encode()
+        with patch.object(client.portal, "request", return_value=(200, profile)) as send:
             self.assertEqual(client.update_profile("123", "a@example.org").email, profile["correo"])
-            req = send.call_args_list[0].args[0]
-            self.assertEqual(req.method, "PATCH")
-            self.assertEqual(req.get_header("Authorization"), "Bearer demo")
-            self.assertEqual(json.loads(req.data), dict(profile, repetir=profile["correo"]))
+            self.assertEqual(send.call_args_list[0].args,
+                             ("PATCH", "/api/beneficiario/perfil", dict(profile, repetir=profile["correo"]), "demo"))

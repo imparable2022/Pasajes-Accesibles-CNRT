@@ -37,7 +37,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Pasajes-Accesibles-CNRT-Prueba-Windows
+          name: Pasajes-Accesibles-CNRT-Prueba-2
           path: dist/
           include-hidden-files: true
           if-no-files-found: error

@@ -3,14 +3,15 @@ from PyInstaller.utils.hooks import collect_all
 
 bs4_datas, bs4_binaries, bs4_hidden = collect_all("bs4")
 
+driver_data, driver_bins, driver_imports = collect_all("playwright")
 block_cipher = None
 
 a = Analysis(
     ["launcher.py"],
     pathex=[],
-    binaries=bs4_binaries,
-    datas=bs4_datas,
-    hiddenimports=bs4_hidden,
+    binaries=bs4_binaries + driver_bins,
+    datas=bs4_datas + driver_data,
+    hiddenimports=bs4_hidden + driver_imports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

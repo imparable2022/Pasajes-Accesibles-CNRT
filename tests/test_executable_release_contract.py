@@ -34,9 +34,9 @@ class ExecutableReleaseContractTests(unittest.TestCase):
         self.assertIn('CloseApplications=yes', script)
         self.assertNotIn('{appdata}', script)
 
-    def test_no_browser_required(self):
+    def test_no_browser_download(self):
         for name in ("requirements.txt", "PasajesAccesiblesCNRT.spec", "instalar.bat", "installer/PasajesAccesiblesCNRT.iss"):
-            self.assertNotIn("playwright", (ROOT / name).read_text().lower())
+            self.assertNotIn("playwright install", (ROOT / name).read_text().lower())
 
     def test_portable_helper_is_separate_from_main_executable(self):
         helper = (ROOT / "portable_updater.py").read_text(encoding="utf-8")
