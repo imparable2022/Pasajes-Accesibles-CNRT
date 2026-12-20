@@ -1,7 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-playwright_datas, playwright_binaries, playwright_hidden = collect_all("playwright")
 bs4_datas, bs4_binaries, bs4_hidden = collect_all("bs4")
 
 block_cipher = None
@@ -9,9 +8,9 @@ block_cipher = None
 a = Analysis(
     ["launcher.py"],
     pathex=[],
-    binaries=playwright_binaries + bs4_binaries,
-    datas=playwright_datas + bs4_datas,
-    hiddenimports=playwright_hidden + bs4_hidden,
+    binaries=bs4_binaries,
+    datas=bs4_datas,
+    hiddenimports=bs4_hidden,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

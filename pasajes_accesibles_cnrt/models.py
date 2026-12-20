@@ -87,6 +87,8 @@ class ConfirmationSummary:
     preference: str = ""
     raw_text: str = ""
 
+    request_code: str = ""
+
     def spoken_summary(self) -> str:
         parts = [
             self.origin,
@@ -96,6 +98,7 @@ class ConfirmationSummary:
             self.company,
             self.quantity,
             self.preference,
+            f"Código de solicitud: {self.request_code}" if self.request_code else "",
         ]
         return ". ".join(p for p in parts if p)
 

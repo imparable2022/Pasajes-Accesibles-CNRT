@@ -17,7 +17,7 @@ class Command:
 
 
 class CnrtWorker(threading.Thread):
-    """Mantiene Playwright y todas sus llamadas dentro de un único hilo."""
+    """Mantiene el cliente de CNRT y todas sus llamadas dentro de un único hilo."""
 
     def __init__(self, dispatcher: Callable[[Callable, Any, Optional[BaseException]], None], headless: bool = True):
         super().__init__(daemon=True, name="CNRT-Worker")
@@ -37,7 +37,7 @@ class CnrtWorker(threading.Thread):
         finally:
             self.ready.set()
         if self.start_error:
-            # Si el navegador no pudo iniciarse, respondemos a los comandos en lugar de dejar la interfaz esperando.
+            # Si el cliente no pudo iniciarse, respondemos a los comandos en lugar de dejar la interfaz esperando.
             while True:
                 cmd = self.commands.get()
                 if cmd is None:

@@ -121,11 +121,7 @@ if errorlevel 1 goto :error
 if errorlevel 1 goto :error
 
 echo.
-echo Instalando Chromium para Playwright...
-".venv\Scripts\python.exe" -m playwright install chromium
-if errorlevel 1 goto :error
 
-echo.
 echo ============================================
 echo        INSTALACION COMPLETADA
 echo ============================================
@@ -146,6 +142,6 @@ exit /b 1
 :error
 echo.
 echo La instalacion no pudo completarse. Revise los mensajes anteriores.
-echo Si el error menciona wxPython, pip o Playwright, copie ese mensaje completo.
+echo Si el error menciona wxPython, pip, copie ese mensaje completo.
 pause
 exit /b 1

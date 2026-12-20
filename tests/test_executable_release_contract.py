@@ -14,7 +14,7 @@ class ExecutableReleaseContractTests(unittest.TestCase):
         self.assertIn('pyinstaller --noconfirm PasajesAccesiblesCNRT.spec', workflow)
         self.assertIn('python tools/generate_build_info.py --repository "${{ github.repository }}"', workflow)
         self.assertIn('Verify injected update repository', workflow)
-        self.assertIn('python -m playwright install chromium', workflow)
+        self.assertNotIn('python -m playwright install chromium', workflow)
         self.assertIn('Inno Setup 6', workflow)
         self.assertIn('Build portable updater helper', workflow)
         self.assertIn('PasajesPortableUpdater.exe', workflow)
@@ -34,11 +34,9 @@ class ExecutableReleaseContractTests(unittest.TestCase):
         self.assertIn('CloseApplications=yes', script)
         self.assertNotIn('{appdata}', script)
 
-    def test_bundled_browser_is_discovered_next_to_executable(self):
-        client = (ROOT / "pasajes_accesibles_cnrt" / "client.py").read_text(encoding="utf-8")
-        self.assertIn('getattr(sys, "frozen", False)', client)
-        self.assertIn('Path(sys.executable).resolve().parent / "ms-playwright"', client)
-        self.assertIn('PLAYWRIGHT_BROWSERS_PATH', client)
+    def test_no_browser_required(self):
+        for name in ("requirements.txt", "PasajesAccesiblesCNRT.spec", "instalar.bat", "installer/PasajesAccesiblesCNRT.iss"):
+            self.assertNotIn("playwright", (ROOT / name).read_text().lower())
 
     def test_portable_helper_is_separate_from_main_executable(self):
         helper = (ROOT / "portable_updater.py").read_text(encoding="utf-8")

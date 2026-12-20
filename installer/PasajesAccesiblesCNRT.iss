@@ -4,9 +4,7 @@
 #ifndef BuildRoot
   #define BuildRoot "..\\dist\\Pasajes Accesibles CNRT"
 #endif
-#ifndef BrowserRoot
-  #define BrowserRoot "..\\build\\ms-playwright"
-#endif
+
 
 [Setup]
 AppId={{A24D652E-1A8E-4B5F-AB75-990EC3C00E21}
@@ -33,7 +31,7 @@ DisableProgramGroupPage=yes
 
 [Files]
 Source: "{#BuildRoot}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#BrowserRoot}\*"; DestDir: "{app}\ms-playwright"; Flags: ignoreversion recursesubdirs createallsubdirs
+
 
 [Icons]
 Name: "{autoprograms}\Pasajes Accesibles CNRT"; Filename: "{app}\Pasajes Accesibles CNRT.exe"

@@ -1793,6 +1793,7 @@ class MainFrame(wx.Frame):
             )
             self._announce("El servicio seleccionado se muestra como no disponible y no puede reservarse.")
             return
+        self.pending_authorized = None
         self.pending_service = selected
         self._show_preference()
 
@@ -1801,8 +1802,12 @@ class MainFrame(wx.Frame):
         self._heading("Preferencia y preparación de la reserva")
         self.content_sizer.Add(wx.StaticText(self.content, label=self.pending_service.display_text()), 0, wx.BOTTOM, 10)
         self.content_sizer.Add(wx.StaticText(self.content, label="Preferencia de viaje"), 0)
-        self.preference = wx.RadioBox(self.content, choices=["Planta baja", "Planta alta"], majorDimension=1, style=wx.RA_SPECIFY_ROWS, name="Preferencia de viaje")
+        self.preference = wx.RadioBox(self.content, choices=["Sin preferencia", "Planta baja", "Planta alta"], majorDimension=1, style=wx.RA_SPECIFY_ROWS, name="Preferencia de viaje")
         self.content_sizer.Add(self.preference, 0, wx.BOTTOM, 8)
+        self.pickup = wx.Choice(self.content, choices=["Titular", "Persona autorizada"], name="Quién retira los pasajes")
+        self.pickup.SetSelection(0)
+        self.content_sizer.Add(wx.StaticText(self.content, label="Quién retira los pasajes"), 0)
+        self.content_sizer.Add(self.pickup, 0, wx.BOTTOM, 8)
         self.content_sizer.Add(wx.StaticText(self.content, label="Motivo de preferencia, opcional, máximo 30 caracteres"), 0)
         self.reason = wx.TextCtrl(self.content, name="Motivo de preferencia")
         self.reason.SetMaxLength(30)
@@ -1891,11 +1896,7 @@ class MainFrame(wx.Frame):
     def on_prepare(self, event):
         if not (self.selected_origin and self.selected_destination and self.pending_service):
             return
-        # CNRT mantiene la reserva pendiente en la página /confirmarReserva.
-        # Cualquier navegación posterior (por ejemplo, abrir Mi información para
-        # obtener el correo) abandona esa pantalla y hace imposible confirmar.
-        # Por eso obtenemos el perfil ANTES de preparar la reserva.
-        preference = "1" if self.preference.GetSelection() == 0 else "2"
+        preference = str(self.preference.GetSelection())
         reason = self.reason.GetValue()
         companion = None
         if self.selected_quantity == 2:
@@ -1939,6 +1940,19 @@ class MainFrame(wx.Frame):
         else:
             self.pending_companion = None
 
+        self.pending_authorized = None
+        if self.pickup.GetSelection() == 1:
+            with wx.SingleChoiceDialog(self, "Tipo de documento", "Persona autorizada", [d[0] for d in DOC_TYPES]) as dlg:
+                if dlg.ShowModal() != wx.ID_OK:
+                    return
+                doc = DOC_TYPES[dlg.GetSelection()][1]
+            fields = []
+            for label in ("Número de documento", "Apellido", "Nombre"):
+                with wx.TextEntryDialog(self, label, "Persona autorizada") as dlg:
+                    if dlg.ShowModal() != wx.ID_OK:
+                        return
+                    fields.append(dlg.GetValue().strip())
+            self.pending_authorized = Companion(doc, *fields)
         self._busy("Leyendo el correo y revalidando el servicio...")
         self.worker.submit(
             "get_profile",
@@ -1974,6 +1988,7 @@ class MainFrame(wx.Frame):
             preference,
             reason,
             companion,
+            self.pending_authorized,
             callback=lambda summary, err: self._after_prepare(summary, err, profile),
         )
 
@@ -1983,8 +1998,6 @@ class MainFrame(wx.Frame):
             wx.MessageBox(str(error), "No se pudo preparar la reserva", wx.OK | wx.ICON_ERROR)
             self._announce(f"No se pudo preparar la reserva: {error}")
             return
-        # No navegar desde aquí: CNRT debe permanecer en /confirmarReserva
-        # hasta que el usuario confirme o cancele.
         self._show_confirmation(summary, profile)
 
     def _show_confirmation(self, summary, profile: Profile):
@@ -2096,7 +2109,7 @@ class MainFrame(wx.Frame):
         wx.Bell()
         self._announce("Reserva realizada con éxito. Solicitud confirmada por CNRT.")
         wx.MessageBox(
-            "La reserva se realizó correctamente y CNRT confirmó la solicitud.",
+            f"Solicitud confirmada. Código de solicitud: {summary.request_code}",
             "Reserva realizada con éxito",
             wx.OK | wx.ICON_INFORMATION,
         )
@@ -2282,7 +2295,7 @@ class MainFrame(wx.Frame):
         if not record or not record.can_modify_preference:
             wx.MessageBox("CNRT no permite modificar la preferencia de esta solicitud.", "Modificar preferencia", wx.OK | wx.ICON_INFORMATION)
             return
-        dlg = wx.SingleChoiceDialog(self, record.spoken_details() + "\n\nSeleccione la nueva preferencia:", "Modificar preferencia", ["Planta baja", "Planta alta"])
+        dlg = wx.SingleChoiceDialog(self, record.spoken_details() + "\n\nSeleccione la nueva preferencia:", "Modificar preferencia", ["Sin preferencia", "Planta baja", "Planta alta"])
         try:
             if dlg.ShowModal() != wx.ID_OK:
                 return
@@ -2296,8 +2309,8 @@ class MainFrame(wx.Frame):
             reason = reason_dlg.GetValue()[:30]
         finally:
             reason_dlg.Destroy()
-        preference = "1" if selection == 0 else "2"
-        label = "planta baja" if preference == "1" else "planta alta"
+        preference = str(selection)
+        label = ["sin preferencia", "planta baja", "planta alta"][selection]
         answer = wx.MessageBox(
             f"¿Confirma cambiar la preferencia a {label}?",
             "Confirmar preferencia", wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION
@@ -2340,6 +2353,11 @@ class MainFrame(wx.Frame):
         if error:
             wx.MessageBox(str(error), "No se pudo anular", wx.OK | wx.ICON_ERROR)
             self._announce(f"Error al anular: {error}")
+            return
+        if result is not True:
+            message = "No se pudo verificar la anulación. Consulte Mis solicitudes antes de repetirla."
+            self._announce(message)
+            wx.MessageBox(message, "Anulación pendiente de verificar", wx.OK | wx.ICON_WARNING)
             return
         if self.telemetry.enabled and self.telemetry.configured:
             try:

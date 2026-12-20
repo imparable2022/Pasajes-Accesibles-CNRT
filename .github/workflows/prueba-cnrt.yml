@@ -1,0 +1,44 @@
+name: Prueba portable Windows
+on:
+  push:
+    branches: [fix/portal-cnrt-diciembre]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-build.txt
+      - run: python -m unittest discover -s tests -q
+      - run: python -c "import pasajes_accesibles_cnrt.app"
+      - run: pyinstaller --noconfirm PasajesAccesiblesCNRT.spec
+      - name: Preparar y comprobar el ejecutable
+        shell: pwsh
+        run: |
+          $folder = "dist\Pasajes Accesibles CNRT"
+          Set-Content -Path "$folder\.portable" -Value "channel=portable" -Encoding ascii
+          $process = Start-Process "$folder\Pasajes Accesibles CNRT.exe" -PassThru
+          try {
+            if (!$process.WaitForInputIdle(30000)) { throw "Sin respuesta" }
+            Start-Sleep -Seconds 5
+            $process.Refresh()
+            if ($process.HasExited -or $process.MainWindowTitle -ne "Pasajes Accesibles CNRT") {
+              throw "No se abrió la ventana principal: $($process.MainWindowTitle)"
+            }
+          } finally {
+            if (!$process.HasExited) { $process.Kill() }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pasajes-Accesibles-CNRT-Prueba-Windows
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

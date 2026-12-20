@@ -49,12 +49,6 @@ jobs:
             throw "El repositorio de actualizaciones no quedo inyectado correctamente"
           }
 
-      - name: Install Playwright Chromium locally
-        shell: pwsh
-        run: |
-          $env:PLAYWRIGHT_BROWSERS_PATH = "${{ github.workspace }}\build\ms-playwright"
-          python -m playwright install chromium
-
       - name: Build application
         run: pyinstaller --noconfirm PasajesAccesiblesCNRT.spec
 
@@ -75,7 +69,7 @@ jobs:
           if (!(Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
           if (!(Test-Path $iscc)) { throw "No se encontro Inno Setup" }
           $version = "${{ github.ref_name }}".TrimStart('v')
-          & $iscc "/DAppVersion=$version" "/DBuildRoot=${{ github.workspace }}\dist\Pasajes Accesibles CNRT" "/DBrowserRoot=${{ github.workspace }}\build\ms-playwright" installer\PasajesAccesiblesCNRT.iss
+          & $iscc "/DAppVersion=$version" "/DBuildRoot=${{ github.workspace }}\dist\Pasajes Accesibles CNRT" installer\PasajesAccesiblesCNRT.iss
 
       - name: Build portable package
         shell: pwsh
@@ -86,7 +80,6 @@ jobs:
           Remove-Item $portableParent -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force $portableRoot | Out-Null
           Copy-Item "dist\Pasajes Accesibles CNRT\*" $portableRoot -Recurse -Force
-          Copy-Item "build\ms-playwright" "$portableRoot\ms-playwright" -Recurse -Force
           Copy-Item "build\portable-helper\PasajesPortableUpdater.exe" "$portableRoot\PasajesPortableUpdater.exe" -Force
           "channel=portable`nversion=$version" | Set-Content "$portableRoot\.portable" -Encoding ascii
           python tools\write_portable_manifest.py "$portableRoot" --version $version
