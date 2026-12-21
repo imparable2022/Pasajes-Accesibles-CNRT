@@ -819,18 +819,11 @@ class MainFrame(wx.Frame):
         grid.Add(wx.StaticText(self.content, label="Tipo de credencial"), 0, wx.ALIGN_CENTER_VERTICAL)
         self.cred_type = wx.Choice(self.content, choices=[x[0] for x in CRED_TYPES], name="Tipo de credencial")
         self.cred_type.SetSelection(0)
-        self.cred_type.Bind(wx.EVT_CHOICE, self._update_credential_controls)
         grid.Add(self.cred_type, 1, wx.EXPAND)
 
         grid.Add(wx.StaticText(self.content, label="Número de credencial"), 0, wx.ALIGN_CENTER_VERTICAL)
         self.cred_number = wx.TextCtrl(self.content, name="Número de credencial")
         grid.Add(self.cred_number, 1, wx.EXPAND)
-
-        grid.Add(wx.StaticText(self.content, label="Sexo (solo credencial municipal/provincial)"), 0, wx.ALIGN_CENTER_VERTICAL)
-        self.sex = wx.Choice(self.content, choices=["Masculino", "Femenino"], name="Sexo")
-        self.sex.SetSelection(0)
-        self.sex.Enable(False)
-        grid.Add(self.sex, 1, wx.EXPAND)
 
         self.content_sizer.Add(grid, 0, wx.EXPAND | wx.BOTTOM, 10)
         self.remember = wx.CheckBox(self.content, label="Recordar credenciales de forma cifrada en este usuario de Windows")
@@ -849,11 +842,6 @@ class MainFrame(wx.Frame):
         self.content.Layout()
         self.doc_number.SetFocus()
 
-    def _update_credential_controls(self, event=None):
-        municipal = CRED_TYPES[self.cred_type.GetSelection()][1] == "MUNICIPAL"
-        self.cred_number.Enable(not municipal)
-        self.sex.Enable(municipal)
-
     def _load_credentials(self):
         try:
             data = self.credential_store.load()
@@ -866,9 +854,7 @@ class MainFrame(wx.Frame):
         self.cred_number.SetValue(data.get("credential_number", ""))
         self._select_value(self.doc_type, DOC_TYPES, data.get("document_type", "1"))
         self._select_value(self.cred_type, CRED_TYPES, data.get("credential_type", "CUD"))
-        self.sex.SetSelection(0 if data.get("sex", "1") == "1" else 1)
         self.remember.SetValue(True)
-        self._update_credential_controls()
 
     @staticmethod
     def _select_value(choice, pairs, value):
@@ -890,7 +876,7 @@ class MainFrame(wx.Frame):
             wx.MessageBox("Ingrese el número de documento.", "Falta un dato", wx.OK | wx.ICON_WARNING)
             self.doc_number.SetFocus()
             return
-        if cred_type != "MUNICIPAL" and not cred:
+        if not cred:
             wx.MessageBox("Ingrese el número de credencial.", "Falta un dato", wx.OK | wx.ICON_WARNING)
             self.cred_number.SetFocus()
             return
@@ -899,7 +885,6 @@ class MainFrame(wx.Frame):
             "document_number": doc,
             "credential_type": cred_type,
             "credential_number": cred,
-            "sex": "1" if self.sex.GetSelection() == 0 else "2",
         }
         if self.remember.GetValue():
             try:

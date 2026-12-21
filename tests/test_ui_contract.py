@@ -5,6 +5,14 @@ APP = Path(__file__).resolve().parents[1] / "pasajes_accesibles_cnrt" / "app.py"
 SOURCE = APP.read_text(encoding="utf-8")
 
 
+class LoginUiContractTests(unittest.TestCase):
+    def test_login_requires_credential_without_asking_for_sex(self):
+        self.assertIn('name="Número de credencial"', SOURCE)
+        self.assertIn('if not cred:', SOURCE)
+        self.assertNotIn('self.sex', SOURCE)
+        self.assertNotIn('"sex":', SOURCE)
+
+
 class SearchUiContractTests(unittest.TestCase):
     def test_main_menu_uses_simple_search_name(self):
         self.assertIn('("&Buscar pasajes", self._show_search)', SOURCE)

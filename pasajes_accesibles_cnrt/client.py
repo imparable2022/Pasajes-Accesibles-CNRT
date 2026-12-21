@@ -64,14 +64,14 @@ class CnrtClient:
             self.close()
             raise
 
-    def _login(self, document_type, document_number, credential_type, credential_number="", sex="1"):
+    def _login(self, document_type, document_number, credential_type, credential_number="", sex=None):
         self.close()
         data = dict(tipoDocumento=DOCS.get(document_type, document_type),
                     documento=document_number.strip(), tipo=credential_type)
-        if credential_type == "MUNICIPAL":
+        # El portal nuevo exige siempre el número de credencial, también para la municipal.
+        data["credencial"] = credential_number.strip()
+        if credential_type == "MUNICIPAL" and sex:
             data["sexo"] = {"1": "M", "2": "F"}.get(sex, sex)
-        else:
-            data["credencial"] = credential_number.strip()
         access = self._api("POST", "/api/acceso/beneficiario", data, login=True)
         token = access.get("token") if isinstance(access, dict) else None
         if not self.portal.signed_in and not (isinstance(token, str) and token.strip()):

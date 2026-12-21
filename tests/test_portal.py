@@ -88,8 +88,20 @@ class PortalTests(unittest.TestCase):
     def test_sex(self):
         for choice, sex in (("1", "M"), ("2", "F")):
             self.c._api.return_value = {"token": "demo"}
-            self.c.login("1", "123", "MUNICIPAL", sex=choice)
+            self.c.login("1", "123", "MUNICIPAL", "456", sex=choice)
             self.assertEqual(self.c._api.call_args.args[2]["sexo"], sex)
+
+    def test_municipal_sends_credential(self):
+        self.c._api.return_value = {"token": "demo"}
+        self.c.login("1", "123", "MUNICIPAL", " 456 ")
+        sent = self.c._api.call_args.args[2]
+        self.assertEqual(sent["credencial"], "456")
+        self.assertNotIn("sexo", sent)
+
+    def test_cud_has_no_sex(self):
+        self.c._api.return_value = {"token": "demo"}
+        self.c.login("1", "123", "CUD", "456")
+        self.assertNotIn("sexo", self.c._api.call_args.args[2])
 
     def test_http_profile(self):
         client = CnrtClient()

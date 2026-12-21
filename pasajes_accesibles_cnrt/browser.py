@@ -64,7 +64,10 @@ class Portal:
             stage = "completar los datos"
             for name in ("tipo", "tipoDocumento", "sexo"):
                 if name in data:
-                    form.locator(f"select[name={name}]").select_option(data[name])
+                    field = form.locator(f"select[name={name}]")
+                    if name == "sexo" and field.count() == 0:
+                        continue  # El portal actual ya no muestra este campo.
+                    field.select_option(data[name])
             for name in ("documento", "credencial"):
                 if name in data:
                     form.locator(f"input[name={name}]").fill(data[name])

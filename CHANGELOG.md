@@ -244,3 +244,9 @@ WCAG 3.0 sigue siendo un borrador y no se declara conformidad con un estándar t
 
 - La casilla del acompañante ahora se muestra simplemente como **Recordar datos del acompañante**.
 - El almacenamiento continúa cifrado internamente; solo se simplificó el texto visible.
+
+### Versión 1.2.21
+
+- Ingreso con credencial municipal o provincial: el portal actual exige siempre el número de credencial y ya no muestra el campo de sexo.
+- El número de credencial queda siempre habilitado y es obligatorio. Se retiró el campo Sexo de la pantalla de ingreso y ya no se envía ningún valor por defecto.
+- Pruebas actualizadas para cubrir credencial municipal, CUD e INCUCAI.
